@@ -1,0 +1,541 @@
+import streamlit as st
+import datetime
+import os
+import json
+from fpdf import FPDF
+import pandas as pd
+from pathlib import Path
+
+# Function to find the logo file in the same directory
+def find_esab_logo():
+    # Look in the current script directory
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    logo_path = os.path.join(script_dir, "esab_logo.jpg")
+    
+    if os.path.exists(logo_path):
+        return logo_path
+    # Fallback to online version if not found locally
+    return "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3b/ESAB_logo.svg/320px-ESAB_logo.svg.png"
+
+# Initialize session state variables
+def init_session_state():
+    if 'page' not in st.session_state:
+        st.session_state.page = 0
+    if 'role' not in st.session_state:
+        st.session_state.role = None
+    if 'username' not in st.session_state:
+        st.session_state.username = ""
+    if 'request_id' not in st.session_state:
+        st.session_state.request_id = ""
+    if 'id_number' not in st.session_state:
+        st.session_state.id_number = ""
+    if 'test_id' not in st.session_state:
+        st.session_state.test_id = ""
+    if 'project_info' not in st.session_state:
+        st.session_state.project_info = {"id_number": "", "project_name": "", "customer": ""}
+    if 'inspection_details' not in st.session_state:
+        st.session_state.inspection_details = {"date": "", "inspector": "", "results": "", "comments": ""}
+    if 'show_popup' not in st.session_state:
+        st.session_state.show_popup = False
+    if 'access_denied' not in st.session_state:
+        st.session_state.access_denied = False
+    if 'last_id_number' not in st.session_state:
+        try:
+            if os.path.exists("last_id.txt"):
+                with open("last_id.txt", "r") as f:
+                    st.session_state.last_id_number = int(f.read())
+            else:
+                st.session_state.last_id_number = 0
+        except:
+            st.session_state.last_id_number = 0
+
+# Save the last ID number to file
+def save_last_id():
+    with open("last_id.txt", "w") as f:
+        f.write(str(st.session_state.last_id_number))
+
+# Generate request ID
+def generate_request_id():
+    today = datetime.datetime.now().strftime("%y%m%d")
+    id_str = str(st.session_state.last_id_number).zfill(3)
+    return f"TIDR{today}{id_str}"
+
+# Generate PDF report
+def generate_pdf_report():
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Arial", 'B', 16)
+    
+    logo_path = find_esab_logo()
+    if os.path.exists(logo_path):
+        pdf.image(logo_path, x=10, y=8, w=30)
+    
+    pdf.cell(0, 10, "INSPECTION REPORT", ln=True, align='C')
+    pdf.ln(15)
+    
+    if st.session_state.request_id:
+        pdf.set_font("Arial", 'B', 12)
+        pdf.set_text_color(255, 0, 0)
+        pdf.cell(0, 10, f"Request ID: {st.session_state.request_id}", ln=True)
+        pdf.set_text_color(0)
+        pdf.ln(10)
+    
+    pdf.set_font("Arial", 'B', 14)
+    pdf.cell(0, 10, "Project Information", ln=True)
+    pdf.set_font("Arial", '', 12)
+    pdf.cell(0, 8, f"ID Number: {st.session_state.project_info['id_number']}", ln=True)
+    pdf.cell(0, 8, f"Project Name: {st.session_state.project_info['project_name']}", ln=True)
+    pdf.cell(0, 8, f"Customer: {st.session_state.project_info['customer']}", ln=True)
+    pdf.ln(10)
+    
+    pdf.set_font("Arial", 'B', 14)
+    pdf.cell(0, 10, "Inspection Details", ln=True)
+    pdf.set_font("Arial", '', 12)
+    pdf.cell(0, 8, f"Date: {st.session_state.inspection_details['date']}", ln=True)
+    pdf.cell(0, 8, f"Inspector: {st.session_state.inspection_details['inspector']}", ln=True)
+    pdf.cell(0, 8, f"Results: {st.session_state.inspection_details['results']}", ln=True)
+    pdf.multi_cell(0, 8, f"Comments: {st.session_state.inspection_details['comments']}")
+    
+    os.makedirs("PDF_FILES", exist_ok=True)
+    filename = f"PDF_FILES/{st.session_state.project_info['id_number']}_INSPECTION_REPORT.pdf"
+    pdf.output(filename)
+    return filename
+
+# Generate Excel report
+def generate_excel_report():
+    data = {
+        "Request ID": [st.session_state.request_id],
+        "ID Number": [st.session_state.project_info["id_number"]],
+        "Project Name": [st.session_state.project_info["project_name"]],
+        "Customer": [st.session_state.project_info["customer"]],
+        "Inspection Date": [st.session_state.inspection_details["date"]],
+        "Inspector": [st.session_state.inspection_details["inspector"]],
+        "Results": [st.session_state.inspection_details["results"]],
+        "Comments": [st.session_state.inspection_details["comments"]]
+    }
+    
+    df = pd.DataFrame(data)
+    os.makedirs("EXCEL_FILES", exist_ok=True)
+    filename = f"EXCEL_FILES/{st.session_state.project_info['id_number']}_REPORT.xlsx"
+    df.to_excel(filename, index=False)
+    return filename
+
+# Generate text report
+def generate_text_report():
+    content = f"Request ID: {st.session_state.request_id}\n"
+    content += f"ID Number: {st.session_state.project_info['id_number']}\n"
+    content += f"Project Name: {st.session_state.project_info['project_name']}\n"
+    content += f"Customer: {st.session_state.project_info['customer']}\n"
+    content += f"Inspection Date: {st.session_state.inspection_details['date']}\n"
+    content += f"Inspector: {st.session_state.inspection_details['inspector']}\n"
+    content += f"Results: {st.session_state.inspection_details['results']}\n"
+    content += f"Comments: {st.session_state.inspection_details['comments']}\n"
+    
+    os.makedirs("TEXT_FILES", exist_ok=True)
+    filename = f"TEXT_FILES/{st.session_state.project_info['id_number']}_REPORT.txt"
+    with open(filename, "w") as f:
+        f.write(content)
+    return filename
+
+# Save all data to session state and files
+def save_all_data():
+    data = {
+        "project_info": st.session_state.project_info,
+        "inspection_details": st.session_state.inspection_details,
+        "request_id": st.session_state.request_id,
+        "id_number": st.session_state.id_number
+    }
+    
+    os.makedirs("DATA", exist_ok=True)
+    filename = f"DATA/{st.session_state.project_info['id_number']}_data.json"
+    with open(filename, "w") as f:
+        json.dump(data, f)
+    
+    generate_pdf_report()
+    generate_excel_report()
+    generate_text_report()
+
+# Start Page
+def start_page():
+    st.markdown(
+        """
+        <style>
+        .stApp { background-color: #FFE600; }
+        .title {
+            font-size: 36px; font-weight: bold; text-align: center;
+            margin-top: 50px; margin-bottom: 50px; color: black;
+        }
+        .centered {
+            display: flex; justify-content: center; align-items: center;
+            flex-direction: column;
+        }
+        .start-button {
+            background-color: black; color: #FFE600; font-size: 20px;
+            padding: 15px 40px; border-radius: 30px; border: none;
+            margin-top: 50px; cursor: pointer;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+    
+    st.markdown('<h1 class="title">HANDLING OF TEST ITEM</h1>', unsafe_allow_html=True)
+    
+    col1, col2, col3 = st.columns([1,2,1])
+    with col2:
+        logo_path = find_esab_logo()
+        st.image(logo_path, width=300)
+    
+    st.markdown('<div class="centered">', unsafe_allow_html=True)
+    if st.button("START", key="start_button"):
+        st.session_state.page = 1
+    st.markdown('</div>', unsafe_allow_html=True)
+
+# Login Page
+def login_page():
+    st.markdown(
+        """
+        <style>
+        .stApp { background-color: #FFE600; }
+        .header {
+            display: flex; justify-content: flex-end; padding: 10px;
+        }
+        .logo { height: 60px; }
+        .login-box {
+            background-color: rgba(255, 255, 255, 0.8); padding: 30px;
+            border-radius: 15px; max-width: 500px; margin: 50px auto;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .button-container {
+            display: flex; justify-content: center; gap: 20px; margin-top: 30px;
+        }
+        .stButton>button {
+            background-color: black; color: #FFE600; border-radius: 20px;
+            padding: 10px 30px; font-weight: bold; width: 150px;
+        }
+        .error { color: red; font-weight: bold; }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+    
+    logo_path = find_esab_logo()
+    st.markdown(
+        f'<div class="header"><img src="{logo_path}" class="logo"></div>',
+        unsafe_allow_html=True
+    )
+    
+    st.title("Login")
+    
+    with st.form(key='login_form'):
+        username = st.text_input("Username", value=st.session_state.username)
+        password = st.text_input("Password", type="password")
+        
+        st.markdown("**Select Role:**")
+        role_options = ["ADMIN", "LAB MANAGER", "ENGINEER"]
+        role = st.radio("", role_options, index=0, 
+                       label_visibility="collapsed", horizontal=True)
+        
+        submit_button = st.form_submit_button("LOGIN")
+        
+        if submit_button:
+            if password == username:
+                st.session_state.username = username
+                st.session_state.role = role
+                st.session_state.page = 2
+                st.rerun()
+            else:
+                st.error("Invalid credentials. Password must match username.")
+
+# Choice Page (New/Existing)
+def choice_page():
+    st.markdown(
+        """
+        <style>
+        .stApp { background-color: #FFE600; }
+        .header {
+            display: flex; justify-content: flex-end; padding: 10px;
+        }
+        .logo { height: 60px; }
+        .request-id {
+            position: absolute; top: 80px; right: 20px;
+            color: red; font-weight: bold; font-size: 14px;
+        }
+        .button-container {
+            display: flex; justify-content: center; gap: 20px; margin-top: 50px;
+        }
+        .stButton>button {
+            background-color: black; color: #FFE600; border-radius: 20px;
+            padding: 10px 30px; font-weight: bold; width: 150px;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+    
+    logo_path = find_esab_logo()
+    st.markdown(
+        f'<div class="header"><img src="{logo_path}" class="logo"></div>',
+        unsafe_allow_html=True
+    )
+    
+    if st.session_state.role in ["ADMIN", "LAB MANAGER"] and st.session_state.request_id:
+        st.markdown(f'<div class="request-id">Request ID: {st.session_state.request_id}</div>', unsafe_allow_html=True)
+    
+    st.title("Select Option")
+    
+    col1, col2 = st.columns(2)
+    with col1:
+        if st.button("NEW TEST ITEM", key="new_button", use_container_width=True):
+            if st.session_state.role == "ENGINEER":
+                st.session_state.access_denied = True
+            else:
+                st.session_state.request_id = generate_request_id()
+                st.session_state.page = 3
+                st.rerun()
+    
+    with col2:
+        if st.button("EXISTING TEST ITEM", key="existing_button", use_container_width=True):
+            st.session_state.page = 4
+            st.rerun()
+    
+    if st.session_state.access_denied:
+        st.error("ACCESS DENIED; CONTACT ADMIN")
+        if st.button("OK", key="access_ok"):
+            st.session_state.access_denied = False
+            st.rerun()
+    
+    st.markdown('<div class="button-container">', unsafe_allow_html=True)
+    if st.button("BACK", key="choice_back"):
+        st.session_state.page = 1
+        st.rerun()
+    if st.button("SAVE", key="choice_save"):
+        st.success("Data saved successfully!")
+    st.markdown('</div>', unsafe_allow_html=True)
+
+# Project Information Page
+def project_info_page():
+    st.markdown(
+        """
+        <style>
+        .stApp { background-color: #FFE600; }
+        .header {
+            display: flex; justify-content: flex-end; padding: 10px;
+        }
+        .logo { height: 60px; }
+        .request-id {
+            position: absolute; top: 80px; right: 20px;
+            color: red; font-weight: bold; font-size: 14px;
+        }
+        .button-container {
+            display: flex; justify-content: center; gap: 20px; margin-top: 30px;
+        }
+        .stButton>button {
+            background-color: black; color: #FFE600; border-radius: 20px;
+            padding: 10px 30px; font-weight: bold; width: 150px;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+    
+    logo_path = find_esab_logo()
+    st.markdown(
+        f'<div class="header"><img src="{logo_path}" class="logo"></div>',
+        unsafe_allow_html=True
+    )
+    
+    if st.session_state.request_id:
+        st.markdown(f'<div class="request-id">Request ID: {st.session_state.request_id}</div>', unsafe_allow_html=True)
+    
+    st.title("Project Information")
+    
+    with st.form(key='project_info_form'):
+        st.session_state.project_info["id_number"] = st.text_input("ID Number", 
+            value=st.session_state.project_info["id_number"],
+            placeholder="Enter ID number (e.g., 001, 002)")
+        
+        st.session_state.project_info["project_name"] = st.text_input("Project Name", 
+            value=st.session_state.project_info["project_name"],
+            placeholder="Enter project name")
+        
+        st.session_state.project_info["customer"] = st.text_input("Customer", 
+            value=st.session_state.project_info["customer"],
+            placeholder="Enter customer name")
+        
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            back_btn = st.form_submit_button("BACK")
+        with col2:
+            save_btn = st.form_submit_button("SAVE")
+        with col3:
+            next_btn = st.form_submit_button("NEXT")
+        
+        if back_btn:
+            st.session_state.page = 2
+            st.rerun()
+        if save_btn:
+            try:
+                st.session_state.last_id_number = int(st.session_state.project_info["id_number"])
+                save_last_id()
+                st.success("Project information saved successfully!")
+            except ValueError:
+                st.error("ID Number must be a numeric value")
+        if next_btn:
+            if st.session_state.project_info["id_number"]:
+                try:
+                    st.session_state.last_id_number = int(st.session_state.project_info["id_number"])
+                    save_last_id()
+                    st.session_state.page = 4
+                    st.rerun()
+                except ValueError:
+                    st.error("ID Number must be a numeric value")
+            else:
+                st.error("Please enter an ID Number")
+
+# Inspection Details Page
+def inspection_details_page():
+    st.markdown(
+        """
+        <style>
+        .stApp { background-color: #FFE600; }
+        .header {
+            display: flex; justify-content: flex-end; padding: 10px;
+        }
+        .logo { height: 60px; }
+        .request-id {
+            position: absolute; top: 80px; right: 20px;
+            color: red; font-weight: bold; font-size: 14px;
+        }
+        .popup {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background-color: white; padding: 30px; border-radius: 15px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3); z-index: 1000;
+            text-align: center; width: 400px;
+        }
+        .overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0,0,0,0.5); z-index: 999;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+    
+    logo_path = find_esab_logo()
+    st.markdown(
+        f'<div class="header"><img src="{logo_path}" class="logo"></div>',
+        unsafe_allow_html=True
+    )
+    
+    if st.session_state.role in ["ADMIN", "LAB MANAGER"] and st.session_state.request_id:
+        st.markdown(f'<div class="request-id">Request ID: {st.session_state.request_id}</div>', unsafe_allow_html=True)
+    
+    st.title("Inspection Details")
+    
+    with st.form(key='inspection_form'):
+        # Handle date input correctly
+        current_date = datetime.date.today()
+        if st.session_state.inspection_details["date"]:
+            try:
+                if isinstance(st.session_state.inspection_details["date"], str):
+                    date_value = datetime.datetime.strptime(st.session_state.inspection_details["date"], "%Y-%m-%d").date()
+                else:
+                    date_value = st.session_state.inspection_details["date"]
+            except:
+                date_value = current_date
+        else:
+            date_value = current_date
+        
+        date_val = st.date_input("Date", value=date_value)
+        st.session_state.inspection_details["date"] = str(date_val)
+        
+        st.session_state.inspection_details["inspector"] = st.text_input("Inspector", 
+            value=st.session_state.inspection_details["inspector"],
+            placeholder="Enter inspector name")
+        
+        results_options = ["Pass", "Fail", "Pending"]
+        current_result = st.session_state.inspection_details["results"] or "Pass"
+        result_index = results_options.index(current_result) if current_result in results_options else 0
+        st.session_state.inspection_details["results"] = st.selectbox("Results", 
+            results_options, index=result_index)
+        
+        st.session_state.inspection_details["comments"] = st.text_area("Comments", 
+            value=st.session_state.inspection_details["comments"],
+            placeholder="Enter additional comments")
+        
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            back_btn = st.form_submit_button("BACK")
+        with col2:
+            save_btn = st.form_submit_button("SAVE")
+        with col3:
+            submit_btn = st.form_submit_button("SUBMIT")
+        
+        if back_btn:
+            if st.session_state.role == "ENGINEER" or not st.session_state.request_id:
+                st.session_state.page = 2
+            else:
+                st.session_state.page = 3
+            st.rerun()
+        if save_btn:
+            st.success("Inspection details saved successfully!")
+        if submit_btn:
+            save_all_data()
+            st.session_state.show_popup = True
+            st.rerun()
+
+    if st.session_state.show_popup:
+        st.markdown('<div class="overlay"></div>', unsafe_allow_html=True)
+        st.markdown(
+            f"""
+            <div class="popup">
+                <h3>TAKE SCREENSHOT AND SEND AN EMAIL TO THE LAB MANAGER</h3>
+                <div style="margin: 30px 0;">
+                    <p>All data has been saved successfully.</p>
+                    <p>PDF report generated: {st.session_state.project_info['id_number']}_INSPECTION_REPORT.pdf</p>
+                </div>
+                <button onclick="window.location.href='?';" style="background-color: black; color: #FFE600; border: none; padding: 10px 30px; border-radius: 20px; cursor: pointer; font-weight: bold;">
+                    LOG-OUT
+                </button>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+# Main App
+def main():
+    st.set_page_config(
+        page_title="ESAB Handling of Test Item",
+        page_icon="🔧",
+        layout="centered",
+        initial_sidebar_state="collapsed"
+    )
+    
+    st.markdown(
+        """
+        <style>
+        .stDeployButton {display: none;}
+        footer {visibility: hidden;}
+        #MainMenu {visibility: hidden;}
+        header {visibility: hidden;}
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+    
+    init_session_state()
+    
+    if st.session_state.page == 0:
+        start_page()
+    elif st.session_state.page == 1:
+        login_page()
+    elif st.session_state.page == 2:
+        choice_page()
+    elif st.session_state.page == 3:
+        project_info_page()
+    elif st.session_state.page == 4:
+        inspection_details_page()
+
+if __name__ == "__main__":
+    main()
